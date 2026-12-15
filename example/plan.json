@@ -1,0 +1,38 @@
+{
+  "mode": "edit",
+  "base": "starter.pptx",
+  "count": 2,
+  "audience": "Lab group",
+  "language": "English",
+  "seconds": 60,
+  "pages": [
+    {
+      "source": 1, "keep": true, "seconds": 25,
+      "role": "Design and scope",
+      "claim": "Two samples were measured once each",
+      "evidence": [
+        {"file":"study.txt","unit":"L1","quote":"We measured nitrate concentration in two water samples.","supports":"Analyte and sample count"},
+        {"file":"study.txt","unit":"L2","quote":"One reading per sample limits the comparison to this pair.","supports":"Sampling design and scope"},
+        {"file":"study.txt","unit":"L3","quote":"These readings are synthetic","supports":"Example disclosure"}
+      ]
+    },
+    {
+      "source": 2, "seconds": 35,
+      "role": "Observed readings and scope",
+      "claim": "Sample B measured 6.01 mg/L of nitrate",
+      "why": "Correct the transposed digits for sample B wherever that reading appears.",
+      "ops": [
+        {"id":2, "find":"6.10", "text":"6.01"},
+        {"id":3, "cell":[3,2], "find":"6.10", "text":"6.01"}
+      ],
+      "notes": "Sample B measured 6.01 mg/L of nitrate. These readings describe only this pair of samples.",
+      "evidence": [
+        {"file":"readings.csv","unit":"L1","quote":"sample,nitrate_mg_L","supports":"Table headers and units"},
+        {"file":"readings.csv","unit":"L2","quote":"A,4.20","supports":"Sample A","bindings":[{"id":3,"cell":[2,2],"value":"4.20"}]},
+        {"file":"readings.csv","unit":"L3","quote":"B,6.01","supports":"Sample B","bindings":[{"id":2,"value":"6.01"},{"id":3,"cell":[3,2],"value":"6.01"},{"notes":true,"value":"6.01"}]},
+        {"file":"study.txt","unit":"L2","quote":"One reading per sample limits the comparison to this pair.","supports":"Scope of interpretation"}
+      ]
+    }
+  ],
+  "uncertainty": []
+}
