@@ -220,6 +220,18 @@ def media_parts(archive):
             and Path(name).suffix.lower()[1:] in IMAGES}
 
 
+def json_units(value, out, key=""):
+    """Index scalars by RFC 6901 pointer, retaining physical lines as well."""
+    if isinstance(value, dict):
+        for name, child in value.items():
+            json_units(child, out, key+"/"+name.replace("~","~0").replace("/","~1"))
+    elif isinstance(value, list):
+        for i, child in enumerate(value):
+            json_units(child, out, key+"/"+str(i))
+    elif value is not None:
+        out["#"+key] = str(value)
+
+
 def extract(path, rec):
     kind, units, warnings = rec["kind"], rec["units"], rec["issues"]
     if kind == "pdf":
@@ -240,6 +252,8 @@ def extract(path, rec):
         rec["engine"] = enc
         for i, line in enumerate(io.StringIO(text, newline=None), 1):
             units[f"L{i}"] = line.rstrip("\n")
+        if kind == "json":
+            json_units(json.loads(text,parse_float=str), units)
     elif kind in ("pptx", "potx", "xlsx", "docx"):
         rec["engine"] = "OOXML"
         with ZipFile(path) as archive:

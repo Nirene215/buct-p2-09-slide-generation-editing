@@ -147,7 +147,7 @@ def audit(plan, case, index, base, start, final, work):
                 results.append(dict(binding=binding, verified=match))
                 if not match:
                     errors.append(tag+f"source/target mismatch for {val!r}: {file} {unit} {binding}")
-            if valid:
+            if valid and not ref.get("origin_only") and not ref.get("candidate"):
                 pool.update(tokens(quote))
             refs.append(dict(ref,sha256=record.get("sha256"),located=valid,
                              quote_matched=bool(quote and valid),binding_checks=results))

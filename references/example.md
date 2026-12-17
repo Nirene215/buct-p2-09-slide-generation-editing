@@ -13,7 +13,18 @@
 
 将本目录作为一个整体提供给 Agent，入口为同级 SKILL.md。在平台安装位置使用绝对路径 `/skills/weekly-skill/scripts/run.py`。本地可直接在本目录运行，无须注册或修改全局配置。对照实际环境清单和 `python --version`、`soffice --version`、`pdftoppm -v` 检查可用性。按模板需求用 `fc-match` 核对实际字体，与 audit.json 的声明和导出字体比对。字体缺失优先改用任务允许的同类可显示字体并记录，禁止宣称丢失字体已保留。
 
-## 示例输入与任务
+## v2 快速示例
+
+从技能根目录执行下列两条命令。下面的输入、工作单和结果均为示例，路径选用全新同级目录。
+
+```sh
+python -B example/make_demo.py ../demo-v2/input --v2
+python -B scripts/run.py --input ../demo-v2/input --work ../demo-v2/work --out ../demo-v2/output auto
+```
+
+输入包含工作单允许的三处改动，合成 CSV 行 `B,6.01`，两页原始 PPTX 与 material.json。预期在输出根看到 presentation.pptx 和完整变更记录。导出成功且尚未复核时，示意结果的部分字段为 `{"case_id":"synthetic-nitrate-edit","status":"partial","editable_source":"presentation.pptx","export_artifact":"presentation.pdf"}`。同一结果中还有 content_map、compliance_checks、exceptions。无 Office 时 PDF 字段为 null。下面介绍原有手工计划接口，两个示例使用独立目录。
+
+## v1 回归示例输入与任务
 
 将下面的请求交给加载此技能的 Agent，或按命令逐步运行。
 
@@ -48,9 +59,8 @@ python -B scripts/run.py --input ../demo/input --work ../demo/work --out ../demo
 {
   "case_id":"synthetic-nitrate-edit",
   "status":"partial",
-  "pptx":"deck.pptx",
-  "pdf":"preview.pdf",
-  "previews":["pages/p-1.png","pages/p-2.png"],
+  "pptx":"presentation.pptx",
+  "pdf":"presentation.pdf",
   "uncertainty":["page-by-page source, layout and presentation checks pending"]
 }
 ```

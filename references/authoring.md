@@ -6,11 +6,28 @@
 
 | 子命令 | 用途和副作用 |
 |---|---|
-| `scan` | 索引真实文件、列出每份 PPTX/POTX 的页和版式。首次写入带案例标识和待完成状态的 result.json。实际任务与资源清单由 Agent 阅读。|
-| `build PLAN` | 从原件构建，尝试自动导出和检查。PLAN 是工作区计划文件的路径。首次构建没有索引时自动扫描，材料变化后重做 scan。|
+| `scan` | 索引真实文件、列出每份 PPTX/POTX 的页和版式。生成 W/requirements.json 等清单，不建稿。|
+| `auto` | 从真实输入生成 W/plan.auto.json，先保存可编辑稿再尝试渲染。可选 `--draft` 或 `--pdf PATH`，不可同时指定。|
+| `build PLAN` | 从原件构建，尝试自动导出和检查。PLAN 是工作区计划文件的路径。每次构建重新读取原件与权限。|
 | `build PLAN --draft` | 先保存 PPTX、说明和检查结果，跳过真实导出。随后运行无此选项的构建。|
 | `build PLAN --pdf PATH` | 仅在另一个真实 Office 渲染器已从**本次相同计划、相同输入和相同脚本**生成 PDF 时使用。核对源稿哈希和每页。不得传论文、旧稿或拟制 PDF。|
 | `finish REVIEW` | 对照当前版本和哈希收录逐页复核，刷新状态。不会代替实际看图。|
+
+## 自动规划和手工修订
+
+自动读取实际工作单、case.json 与 task.md。W/requirements.json 包含字段来源、明确冲突、硬约束与原始任务行。发现模式、页数、输入文件、固定页序不一致时，回到原件检查。缺模板或缺材料不能使用演示练习代替。原文出现冗余文件名时核实它描述的是输入还是交付。工作单的常见字段如下。
+
+| 用途 | 例子 |
+|---|---|
+| 任务 | mode、slide_count、duration_seconds、audience、language、fixed_order（按放映位置的角色数组）。target_template、starting_deck 相对 I。|
+| 目标 | output_pptx、output_pdf 或 output_contract 中的路径描述符。文件名冲突需先解决。|
+| 可改范围 | locked_slides、allowed_slides、allowed_objects、preserve_objects、allow_notes，目标用原稿 slide 与 id，加可选 cell 或改为 notes。显式 edits 中的 find 和 text 按顺序核验。|
+| 迁移 | slides 列表中的 source_slide、role、layout、material_id。原稿需合并时手工在页上说明 merged_from 和 why，明确记录未选用的页及原因。|
+| 研究内容 | material.json 中的 slides 或其他结构化材料，推荐每条含 role、claim、body、notes、citation，可带 table（二维字符串数组）、image（输入相对路径）、caption 及 evidence。真实材料结构不同，使用自动提取的索引完成逐段核准。|
+
+页码和表格行列从 1 开始，JSON 数组索引从 0 开始。仅有自然语言授权且没有结构化可改范围时，可在计划中增加 `"edit_scope":[{"slide":2,"id":3,"cell":[3,2],"quote":"Correct the transcription error for sample B on slide 2"}]`。引用必须逐字出现在 task.md 的肯定编辑指令中，逐项核准语义和实际目标。这不能解锁锁定页或扩大结构化权限。文本范围无法明确时保留原稿，列为未满足。未经明确授权不删页、换序或新增对象。
+
+按角色和指定材料 ID 匹配候选内容。文本只有零散片段时不能将首批摘句视为全文提炼。先核准研究主线，再改计划。已有结构化材料仍要对照原论文。候选引文标记 candidate，原稿定位标记 origin_only，两者均不单独充当研究事实证据。生成页对仅保留旧 4:3 默认占位宽度的宽屏模板尝试拓宽标题与内容，母版不改。需要固定几何时，在手工计划中使用原版式槽位并省略 box。
 
 ## 计划格式
 
@@ -75,8 +92,7 @@
 
 ### 动态输出字段与版本
 
-- 输出根默认含 `deck.pptx`、`preview.pdf`、`pages/` 与 `result.json`。计划的 `deck_name` 可改 PPTX 文件名。证据、前后差异、讲稿、计划、对象清单、渲染记录、历史与已完成的复核分别见 evidence.json、changes.json、notes.md、plan.json、structure.json、audit.json、history.json、review.json。历史含 UTC、哈希与变动页。结构检查无法判定讲解质量、动画播放或内嵌科学对象的含义。
-- 契约常见的字段数组、字段字典、properties、required 等按顶层键解析。复杂契约在计划用 `contract_keys` 指定**原有全部键**，以 `fields` 提供额外值或嵌套结构。自动字段见首次 result.json，不能以 fields 虚报状态或覆盖它们。额外要求如独立讲稿、表格、修改说明应实际生成。
-- 如要求特定目录、不同字段类型、嵌套 result、禁止额外键、不同状态枚举或改名，最后一次 finish 后在 W 编写本案映射脚本，读取实际产物按契约重组 O 下的文件与 JSON，保留 case_id、原始事实及真实状态。核对路径、格式、缺项与空值。保留完整证据在允许的附件或 W 中。映射后如需重建，使用新的工作与输出目录，避免覆盖已改文件。
-- 每轮构建保存于 W/versions/vNNN，O 发布最近成功构建的快照（含 partial），以 result.json 标明版本。上一版对比在 changes.json 的 since_previous，按放映位置对齐，换序需结合原 source。回退时用旧版 plan.json 和对应输入、裁图重新构建、再渲染与复核。失败记录见 W/last-failure.json，失败不会自动淘汰前一成功快照。核对 latest.json，不能把旧稿当已完成修改。若连首次建稿都失败，保存带 case_id、契约键、具体原因和可核实信息的结果。
-- `ok` 表示结构检查、可用预览、逐页复核与已识别字段均完成；`partial` 需要打开 limitations/uncertainty 查原因；`failed` 表示未能完成运行。退出码 0 也可能为 partial。遇识别器对 PDF 字符顺序的误报，保留原检查结果，给出对应 PNG 位置、实际读数和判断。
+- 默认根字段和文件见 [README](../README.md)。工作单、计划和契约中的输出文件名需一致，可含相对子目录。计划的 `deck_name` 与 `pdf_name` 可在未指定时改名。`fields` 提供本案额外值，脚本生成的实际状态、证据和路径优先。原 `output_contract` 优先于 `contract_keys`。
+- 支持字段数组、required 与 required_files、常用 properties、嵌套对象与数组、path 描述符及枚举。例为 `{"type":"path","required":true,"value":"docs/talk.pptx"}`。文件写入、复开和校验后回填相对路径。需补充本案说明文件时，先在 W 实际生成，计划设 `"extra_files":{"summary.json":"analysis/summary.json"}`，键为 O 下交付路径，值为 W 下来源路径，不能覆盖自动产物。保留实际 JSON 类型和原始标识。无法推断的必填字段将留空并报告，复核前补充真实值。脚本不支持所有 JSON Schema 关键字。
+- W/versions/vNNN 保存版本，O 保持最近已构建快照。history.json 列出阶段、哈希、变动页和运行时间，changes.json 的 since_previous 按放映位置比较。换序与合并须结合原页对应。回退时从旧计划和相同原件重建并重新复核。重建失败时先看 W/last-failure.json 和 W/latest.json，原快照可能仍然存在。不要手改受管输出。
+- 未实际计时，actual_seconds 留 null。只有实测时才在复核每页填 actual_seconds，估算单列。complete 要求所有已识别要求、导出、内容核对与逐页复核通过。partial 表示仍有缺项，blocked 表示无法安全构建，契约有特定枚举时随契约映射。退出码 0 也可能为 partial。图中文字提取顺序误报应保留原始检查，并注明 PNG 具体位置及核准值。

@@ -1,9 +1,10 @@
-# 学术 PPT 生成与编辑 · Python 依赖
-# 说明：入口/索引/编辑/结构审计只用 Python 3.9+ 标准库；真实渲染需 LibreOffice Impress 与 Poppler（系统工具）。
-# 以下为备用 PDF 读取/栅格化与示例生成器依赖，详见 references/example.md、references/sources.md。
+# Python >=3.9. Runtime authoring uses the standard library.
+# System packages for automatic export and review: LibreOffice Impress, Poppler,
+# fontconfig and fonts appropriate for the actual template.
+# Optional PDF engines from PyPI. The Poppler route does not require these.
 PyMuPDF>=1.23
-pypdf>=3
-pypdfium2>=4.20
-Pillow>=9
-# 仅示例生成器 example/make_demo.py 使用
+pypdf>=4
+pypdfium2>=4.28
+Pillow>=10
+# Synthetic input generator only.
 python-pptx==1.0.2
