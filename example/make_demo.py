@@ -117,30 +117,15 @@ def starter(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="New or empty directory for synthetic inputs")
-    parser.add_argument("--v2",action="store_true",help="Add a machine-readable workorder and the public seven-field interface")
-    args=parser.parse_args()
-    directory=args.directory
+    directory = parser.parse_args().directory
     directory.mkdir(parents=True, exist_ok=True)
     if any(directory.iterdir()):
         parser.error("Please specify a new or empty directory.")
     starter(directory / "starter.pptx")
-    case=CASE.copy()
-    if args.v2:
-        case["output_contract"]=["case_id","status","editable_source","export_artifact","content_map","compliance_checks","exceptions"]
-        objects=[dict(slide=2,id=2),dict(slide=2,id=3,cell=[3,2]),dict(slide=2,notes=True)]
-        wo=dict(mode="edit",fixed_order=["Design","Measurements"],locked_slides=[1],
-                allowed_objects=objects,preserve_objects=[dict(slide=2,id=5)],
-                edits=[dict(obj,find="6.10",text="6.01",reason="Correct B against readings.csv L3") for obj in objects])
-        (directory/"artifacts").mkdir()
-        (directory/"artifacts/slide-workorder.json").write_text(json.dumps(wo,indent=2),"utf-8")
-        data=dict(slides=[dict(role="Design",claim=STUDY[0],scope=STUDY[1]),
-                          dict(role="Measurements",claim="Sample B measured 6.01 mg/L of nitrate",
-                               comparison="Sample A measured 4.20 mg/L of nitrate")])
-        (directory/"material.json").write_text(json.dumps(data,indent=2),"utf-8")
     for name, content in {
         "study.txt": "\n".join(STUDY) + "\n",
         "readings.csv": "sample,nitrate_mg_L\nA,4.20\nB,6.01\n",
-        "case.json": json.dumps(case, indent=2) + "\n",
+        "case.json": json.dumps(CASE, indent=2) + "\n",
         "task.md": TASK,
     }.items():
         (directory / name).write_text(content, encoding="utf-8")

@@ -1,40 +1,27 @@
-# 学术 PPT 生成与编辑 · v2
+# 学术 PPT 生成与编辑 · v3
 
-本技能将给定科研材料组织为可讲、可查、可继续编辑的演示稿。适用场景包括按指定母版建页、修订起始稿的局部事实、把既有汇报迁移到目标版式。正式运行依赖案例提供的原件。技能包不含论文答案或预制正式稿件。
+用原始科研材料、底稿和目标模板制作可编辑的学术报告。适用于从指定模板建页、限定范围纠错和跨模板迁移。每页都保留主张、原文位置、图表依据、讲稿及计划秒数。收到新任务先读 [SKILL.md](SKILL.md)，再对照 [计划与交付接口](references/authoring.md) 和 [最小练习](references/example.md)。
 
-## 一次构建
+## 快速开始
 
-加载 [SKILL.md](SKILL.md)。使用 Python 3.9+，建议 3.12。Harbor 运行时按实际分发路径读取材料，在技能安装目录外执行
+Python 3.9 及以上版本可运行编辑和核对脚本。合成练习另需 `python-pptx==1.0.2`。在自备环境用 `python -m pip install -r requirements.txt` 安装示例及可选 PDF 工具。正式导出优先使用本地已有的 LibreOffice Impress、Poppler 和模板字体。无需网络服务或密钥。
 
-```sh
-python -B /skills/weekly-skill/scripts/run.py auto
-```
-
-指定独立本地目录即可复跑合成示例。从本文件所在目录执行，输入路径需为空或尚不存在。生成示例依赖 PyPI 的 python-pptx 1.0.2。
+下面的练习从含 SKILL.md 的目录运行。为它选择一个新的同级目录。草稿阶段能在没有 Office 的环境中验证表格、讲稿和部分交付。
 
 ```sh
-python -B example/make_demo.py ../demo-v2/input --v2
-python -B scripts/run.py --input ../demo-v2/input --work ../demo-v2/work --out ../demo-v2/output auto
+python -B example/make_demo.py ../demo/input
+python -B scripts/run.py --input ../demo/input --work ../demo/work --out ../demo/output scan
+python -B scripts/run.py --input ../demo/input --work ../demo/work --out ../demo/output build example/plan.json --draft
+python -B scripts/contract_map.py --input ../demo/input --work ../demo/work --out ../demo/output
 ```
 
-输入默认根为 `/input`。先读 case.json、task.md、material.json、artifacts/slide-workorder.json、起始稿和模板。代码自动清点，应用计划、校验工作单，先写可编辑文件再导出。查看 `/app/work/requirements.json`、`decks.json` 与 `plan.auto.json`。自动计划无法理解所有论文语义或自由文本指令，必须回到材料核实。若缺少真实目标文件和研究证据，不能用合成练习补足。
+打开输出中的 `presentation.pptx`，检查第 2 页的标题、表格和讲稿是否都为 6.01 mg/L。此时缺 PDF，结果应为 partial。按 [完整示例](references/example.md) 去掉草稿选项重新构建，检查每页真实预览，完成 finish，最后再运行 contract_map.py。
 
-修订时在工作区另存计划副本，切换到 `build PLAN`，可先用 `--draft` 跳过渲染。完整构建后按实际检查填写复核表副本，再执行 `finish REVIEW`。本地命令需保留三个目录参数。步骤与失败处理见 [调用示例](references/example.md)、[工作单及接口](references/authoring.md)、[原件定位](references/sources.md)和[叙事方法](references/story.md)。
+## 处理实际任务
 
-## v2 的交付与变化
+1. 阅读 case.json、task.md、material.json、实际工作单和原件。先扫描底稿、母版和来源，再依据 [证据读取](references/sources.md) 与 [叙事方法](references/story.md) 编写本案计划。固定页数和讲述时间按任务设置。
+2. 保持 v1 的 scan、build、finish 顺序。对照原文、真实表格、原图、备注及每页导出件复核。只有其他 Office 软件确实从同版 PPTX 导出时，才能用 `--pdf` 指定外部 PDF。
+3. 运行契约适配器。它读取真实文件并生成 `result.json`、`claim-source.json`、`time-record.json`、`changes.json` 和 `compliance.json`。原有计划、证据、讲稿、历史与审计继续保留。检查所有相对路径、待查项和状态。
+4. 无 PDF 或证据仍有缺口时保留 partial，缺可交付的 PPTX 时保留 blocked。先修原计划和材料再重建。复杂嵌入对象、图像语义、计算推导、讲述质量与字体替换需要逐页复核。
 
-| 变化 | 具体产物 |
-|---|---|
-| 自动计划与对象授权 | 将工作单、实际版式、材料与备注合成 plan.json，按原页与对象限制改动。跟踪单元格、备注、受保护内容和连续修改。 |
-| 可复查的论据 | claim-source.json 逐页列出主张、引用、图、短引、物理页或 JSON 定位，evidence.json 留存各项校验。 |
-| 讲述和迭代 | time-record.json 分开列计划、估算与实测秒数，无实测填 null。changes.json、history.json 记录保留、修改、重建、删除及版本，notes.md 来自真实备注。 |
-| 导出和质量检查 | presentation.pptx 是可编辑稿。真实导出成功后有 presentation.pdf、pages/*.png。structure.json 保存对象回读，audit.json、compliance.json 汇总各项检查。 |
-| 动态字段 | /app/output/result.json 默认含 case_id、status、editable_source、export_artifact、content_map、compliance_checks、exceptions。输出名和原始字段、类型、枚举以实际 output_contract 为准。 |
-
-`partial` 表示存在缺项或尚待复核，`blocked` 表示无法可靠构建。仅在导出、核对和逐页复核通过后标记 `complete`。不识别的约束会尽量保留供核验，脚本不提供通用自然语言理解或完整 JSON Schema 验证。
-
-## 使用条件
-
-主编辑器及检查逻辑使用标准库。真实自动导出需要 LibreOffice Impress。优先用 Poppler 解析和渲染，支持系统 PATH、常见安装目录以及 `--pdf` 接入同一版本的外部真实 Office 导出。备用读取器和示例依赖见 [requirements.txt](requirements.txt)。可通过系统软件源安装 libreoffice-impress、poppler-utils、fontconfig 及适用字体。平台按所列预装工具运行，无需联网。缺少渲染器或无法看图时保留部分结果，不能伪造验收。
-
-本地验证结果和适用边界见 [SUBMISSION.md](SUBMISSION.md)。GITHUB_URL.txt 保留既有项目地址，该地址未同步本地 v2，在本地请以当前文件为准。
+[作品说明与本地验证](SUBMISSION.md) 记录了四组合成对照的结果及适用边界。未取得隐藏案例或官方对照分。GITHUB_URL.txt 保留历史链接，本地 v3 未发布。

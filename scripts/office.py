@@ -300,7 +300,6 @@ class Deck:
             ph = placeholder(item)
             meta = nv(item)
             row = dict(id=int(meta.get("id")), name=meta.get("name"), kind=item.tag.split("}")[-1],
-                       xml_sha256=sha(E.canonicalize(E.tostring(item), rewrite_prefixes=True).encode()),
                        text=plain(item), box=self.rect(item, self.xml(layout) if layout else None,
                                                        self.xml(master) if master else None))
             if ph is not None:
@@ -466,9 +465,7 @@ class Deck:
                 obj = new_shape(root, name)
                 geometry(obj, op["box"])
             elif "box" in op:
-                if not is_new or bbox(obj) or "ph" not in op:
-                    raise ValueError("existing text target retains original position, omit box")
-                geometry(obj,op["box"])
+                raise ValueError("text target retains original position, omit box")
             body = obj.find("p:txBody", NS)
             if "cell" in op:
                 r, c = op["cell"]
@@ -486,14 +483,6 @@ class Deck:
                 if any(el.tag.endswith(("}oMath", "}fld")) for el in body.iter()):
                     raise ValueError("full replacement would erase an equation or field")
                 bodytext(body, op["text"], op.get("size"), op.get("bold"), op.get("color"))
-            if is_new and op.get("center_y"):
-                body.find(q("a:bodyPr")).set("anchor","ctr")
-            if is_new and op.get("paragraph_gap"):
-                for para in body.findall(q("a:p")):
-                    if para.find(q("a:pPr")) is None:
-                        props=E.Element(q("a:pPr"))
-                        add(add(props,"a:spcAft"),"a:spcPts",val=round(op["paragraph_gap"]*100))
-                        para.insert(0,props)
             return
         if kind not in ("image","table"):
             raise ValueError(f"unsupported kind {kind}")

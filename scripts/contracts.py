@@ -57,6 +57,7 @@ STATES = {
     "blocked": ("failed", "failure", "error", "fail", "unable_to_complete", "失败", "受阻")
 }
 PATH_TYPES = ("path", "file", "filepath", "file_path")
+PATH_ARRAYS = ("path[]", "list[path]", "array[path]", "path_array", "paths")
 OUTPUT_NAME = re.compile(r"[^\n]+\.(?:pptx|pdf|txt|json|md|png|csv|svg|xlsx|docx|zip)$", re.I)
 MISSING = object()
 
@@ -72,6 +73,10 @@ def _canonical(name):
 
 def _spec(raw, name):
     if isinstance(raw, dict):
+        if raw.get("type") in PATH_ARRAYS:
+            raw = dict(raw, type="array", items="path")
+        if raw.get("type") in ("array", "list") and "items" not in raw and "item_type" in raw:
+            raw = dict(raw, items=raw["item_type"])
         if _canonical(name) == "status" and not any(k in raw for k in ENUM):
             val = raw.get("value")
             if isinstance(val, list) or isinstance(val, str) and re.search(r"[|,/]", val):
@@ -84,6 +89,8 @@ def _spec(raw, name):
                 return dict(raw, items=value[0])
         return raw
     if isinstance(raw, str):
+        if raw.lower() in PATH_ARRAYS:
+            return {"type": "array", "items": "path"}
         if raw.lower() in KINDS:
             return {"type": raw.lower()}
         if _canonical(name) == "status" and re.search(r"[|,/]", raw):
@@ -93,6 +100,8 @@ def _spec(raw, name):
     if isinstance(raw, list):
         if _canonical(name) == "status":
             return {"enum": raw}
+        if raw and all(isinstance(v, str) and OUTPUT_NAME.fullmatch(v) for v in raw):
+            return {"type": "array", "items": "path", "value": raw}
         return {"type": "array", "items": raw[0] if raw else {}}
     return {}
 
@@ -148,14 +157,20 @@ def _root(contract):
         fields = _fields(contract, True) if contract else {}
     if not fields:
         fields = dict.fromkeys(DEFAULT)
+    # The runner requires the literal case_id in addition to any local alias.
     fields.setdefault("case_id", {})
-    status = fields.get("status", next((v for k, v in fields.items() if _canonical(k) == "status"), {}))
+    status_key = next((k for k in fields if _canonical(k) == "status"), "status")
+    status = fields.get(status_key, {})
     if isinstance(contract, dict):
         for key in STATUS:
             if isinstance(contract.get(key), list):
                 status = dict(_spec(status, "status"), enum=contract[key])
-    fields["status"] = status
+    fields[status_key] = status
     return fields
+
+
+def state(result, fallback):
+    return next((v for k,v in result.items() if _canonical(k)=="status" and v is not None), fallback)
 
 
 def _relative(value):
@@ -179,9 +194,12 @@ def _hint(spec):
 
 def _paths(spec):
     """An explicit array of file declarations may be used only after validation."""
-    if (spec.get("type") in ("array", "list") and isinstance(spec.get("value"), list)
-            and _spec(spec.get("items"), "").get("type") in PATH_TYPES):
-        return spec["value"]
+    item = _spec(spec.get("items"), "")
+    if spec.get("type") in ("array", "list") and (
+            item.get("type") in PATH_TYPES or item.get("format") in PATH_TYPES):
+        for key in ("value", "values", "const"):
+            if isinstance(spec.get(key), list):
+                return spec[key]
 
 
 def _files(contract):
@@ -193,6 +211,11 @@ def _files(contract):
         pairs = ((None, item) for item in (raw if isinstance(raw, list) else [raw]))
     for key, item in pairs:
         if item is False:
+            continue
+        array = _paths(_spec(item, key or ""))
+        if array is not None:
+            for path in array:
+                yield None, path
             continue
         if isinstance(item, dict):
             if item.get("required") is False:
@@ -207,42 +230,82 @@ def _files(contract):
             yield key, item
 
 
-def filenames(contract) -> dict:
-    """Only use unambiguous explicit output names. No default renaming here."""
-    found = {"pptx": set(), "pdf": set()}
+def _declared(contract):
+    """Inspect declared destinations only, never example data or page citations."""
+    path_keys = ("path", "file", "filename", "file_name")
 
-    def collect(value):
-        path = _relative(value)
-        if path:
-            ext = Path(path).suffix.lower()[1:]
-            if ext in found:
-                found[ext].add(path)
-
-    def visit(fields):
+    def visit(fields, parent=""):
         for key, raw in fields.items():
             spec = _spec(raw, key)
-            # A cited paper or input template is not an export destination.
-            if _canonical(key) == "content_map" or _key(key) in (
-                    "sources", "references", "evidence", "figures", "template",
-                    "starting_deck", "target_template", "source_file"):
+            if _key(key) in ("sources", "references", "figures", "template",
+                             "starting_deck", "target_template", "source_file"):
                 continue
-            collect(_hint(spec))
+            owner = parent if key in path_keys else key
+            if _hint(spec):
+                yield owner, _hint(spec)
             for path in _paths(spec) or []:
-                collect(path)
-            visit(_fields(spec))
-            if isinstance(spec.get("items"), dict):
-                visit(_fields(spec["items"]))
+                yield owner, path
+            nested = _fields(spec)
+            if _canonical(key) in ("content_map", "evidence", "claim_source"):
+                nested = {k: v for k, v in nested.items() if k in path_keys}
+            yield from visit(nested, owner)
 
-    for _, value in _files(contract):
-        collect(value)
-    visit(_root(contract))
-    return {key: next(iter(items)) for key, items in found.items() if len(items) == 1}
+    for key, raw in (*_files(contract), *visit(_root(contract))):
+        path = _relative(raw)
+        if path and path.casefold() != "result.json":
+            yield key or "", path
+
+
+def filenames(contract) -> dict:
+    """Return only unambiguous PPTX and PDF names, relative to the output root."""
+    found = {"pptx": set(), "pdf": set()}
+    for key, path in _declared(contract):
+        ext = Path(path).suffix[1:].lower()
+        if ext in found and _canonical(key) not in ("content_map", "evidence", "claim_source"):
+            found[ext].add(path)
+    return {k: next(iter(paths)) for k, paths in found.items() if len(paths) == 1}
+
+
+# These names refer to existing records supplied by the caller. Unknown roles
+# and ambiguous destinations must be left for review, never guessed.
+RECORDS = {
+    "plan_file": ("plan", "slide_plan", "presentation_plan"),
+    "claim_source": ("claim_source", "claim_sources", "claim_source_map", "content_map"),
+    "time_record": ("time_record", "time_records", "timing_record", "timing", "time"),
+    "change_record": ("change_record", "change_log", "changes", "change"),
+    "compliance": ("compliance", "compliance_checks", "compliance_report"),
+    "evidence": ("evidence", "evidence_map"),
+    "audit": ("audit",), "history": ("history", "version_history"),
+    "notes": ("notes", "speaker_notes")
+}
+
+
+def records(contract) -> dict:
+    """Map explicit record roles or recognized file stems to unique destinations."""
+    roles = {name: k for k, names in RECORDS.items() for name in names}
+    found, owners = {}, {}
+    for label, path in _declared(contract):
+        file = Path(path)
+        name = re.sub(r"_(?:path|file|filename)$", "", _key(label))
+        role = roles.get(name)
+        stem = roles.get(_key(file.stem))
+        if role and stem and role != stem:
+            continue
+        role = role or stem
+        if not role or file.suffix.lower() != (".md" if role == "notes" else ".json"):
+            continue
+        found.setdefault(role, set()).add(path)
+        owners.setdefault(path.casefold(), set()).add(role)
+    return {key: path for key, names in found.items() if len(names) == 1
+            for path in names if len(owners[path.casefold()]) == 1}
 
 
 def _check_file(root, name):
     """Lightweight container checks. Rendering and slide consistency are separate."""
     path = root / name
-    if root not in path.resolve().parents or not path.is_file() or path.stat().st_size == 0:
+    target = path.resolve()
+    # The old v1 result is about to be replaced. Never read it as new evidence.
+    if root not in target.parents or target == root / "result.json" or not path.is_file() or not path.stat().st_size:
         raise ValueError("missing, empty or outside output")
     ext = path.suffix.lower()
     if ext == ".pptx":
@@ -284,10 +347,12 @@ def _matches(value, kind):
 
 
 def _lookup(pool, name):
-    if name in pool:
+    # V1 reserves custom fields as null before the postprocessor has projected
+    # them. Explicit null in a canonical field still means unavailable.
+    if name in pool and (pool[name] is not None or name in DEFAULT):
         return pool[name]
     for key, val in pool.items():
-        if _key(key) == _key(name):
+        if val is not None and _key(key) == _key(name):
             return val
     canonical = _canonical(name)
     if canonical in pool:
@@ -297,7 +362,7 @@ def _lookup(pool, name):
     for alt in ALIASES.get(canonical, ()):
         if alt in pool:
             return pool[alt]
-    return MISSING
+    return pool.get(name, MISSING)
 
 
 def _state(value, options):
@@ -323,11 +388,13 @@ def resolve(contract, values: dict, folder: Path):
     def problem(where, reason):
         errors.append(f"{where}: {reason}")
 
-    def check(value, where):
+    def check(value, where, self_reference=False):
         path = _relative(value)
         if not path:
             problem(where, "expected a safe output-relative file path")
             return None
+        if path == "result.json" and self_reference:
+            return path
         if path not in files:
             try:
                 _check_file(root, path)
@@ -344,6 +411,8 @@ def resolve(contract, values: dict, folder: Path):
         kind = spec.get("type")
         canonical = _canonical(name)
         children = _fields(spec)
+        descriptor = any(k in children for k in ("path", "file", "filename"))
+        paths = _paths(spec)
         hint = _hint(spec) if not children else None
         if not row and not children and name in labels and (
                 value is MISSING or hint or kind in PATH_TYPES or isinstance(value, str)):
@@ -352,34 +421,36 @@ def resolve(contract, values: dict, folder: Path):
             else:
                 hint = labels[name]
         is_file = isinstance(value, str) and OUTPUT_NAME.fullmatch(value)
-        path = (kind in PATH_TYPES or spec.get("format") in PATH_TYPES or hint is not None
+        path = (kind in PATH_TYPES or spec.get("format") in PATH_TYPES or hint is not None or descriptor
                 or not row and (canonical in ("editable_source", "export_artifact")
                                 or _key(name).endswith(("_path", "_file"))
                                 or is_file and (name in artifacts or _key(name) in (
                                     "path", "file", "filename", "plan", "claim_source",
                                     "time_record", "change_record", "compliance", "evidence"))))
-        options = next((spec[k] for k in ENUM if isinstance(spec.get(k), list)), None)
+        options = next((spec[k] for k in ENUM if isinstance(spec.get(k), list)
+                        and not (paths is not None and k == "values")), None)
         if not row and canonical == "status":
             value = _state(values.get("status"), options)
         elif not row and canonical == "case_id":
             value = values.get("case_id")
-        if path and not row and (value is MISSING or isinstance(value, (list, dict)) and not children):
+        if path and not row and (value is MISSING or isinstance(value, (list, dict)) and not children
+                                 or descriptor and isinstance(value, list)):
             record = _lookup(artifacts, "claim_source" if canonical == "content_map" else name)
             if record is MISSING and canonical in ("content_map", "compliance_checks"):
                 record = values.get("claim_source" if canonical == "content_map" else "compliance")
             if isinstance(record, str):
                 value = record
-        if hint and value is MISSING:
+        if hint and (value is MISSING or value is None and canonical not in DEFAULT):
             value = hint
-        if value is MISSING and _paths(spec) is not None:
-            value = _paths(spec)
-        if (not row and kind in ("array", "list", "object", "dict", "map")
+        if paths is not None and (value is MISSING or value is None or isinstance(value, dict)):
+            value = paths
+        if (not row and not descriptor and kind in ("array", "list", "object", "dict", "map")
                 and isinstance(value, str) and value.lower().endswith(".json")):
             verified = check(value, where)
             if not verified:
                 return None
             # Use the live ledger where it is still being finalized.
-            if verified == "compliance.json" and isinstance(values.get("compliance_checks"), list):
+            if canonical == "compliance_checks" and isinstance(values.get("compliance_checks"), list):
                 value = values["compliance_checks"]
             else:
                 value = json.loads((root / verified).read_text("utf-8-sig"))
@@ -428,7 +499,7 @@ def resolve(contract, values: dict, folder: Path):
         if isinstance(value, list) and "items" in spec:
             value = [field("", spec["items"], item, f"{where}[{i}]", True)
                      for i, item in enumerate(value)]
-            if _paths(spec) is not None and value != [_relative(path) for path in _paths(spec)]:
+            if paths is not None and value != [_relative(path) for path in paths]:
                 problem(where, "file array differs from the contract")
         if name == "previews" and isinstance(value, list):
             value = [check(v, f"{where}[{i}]") for i, v in enumerate(value)]
@@ -441,7 +512,7 @@ def resolve(contract, values: dict, folder: Path):
             ext = {"editable_source": ".pptx", "export_artifact": ".pdf"}.get(canonical)
             if ext and isinstance(value, str) and not value.lower().endswith(ext):
                 problem(where, f"expected {ext}")
-            value = check(value, where)
+            value = check(value, where, self_reference=(row and not name) or name in ("result_path", "result_file"))
         if kind and not _matches(value, kind):
             problem(where, f"expected {kind}")
         if not kind and not children and not row:
@@ -451,7 +522,7 @@ def resolve(contract, values: dict, folder: Path):
                 problem(where, "expected structured records")
         if options is not None and value not in options:
             problem(where, "value outside enum")
-        if "const" in spec and not hint and value != spec["const"]:
+        if "const" in spec and not hint and paths is None and value != spec["const"]:
             problem(where, "value differs from const")
         for bound in ("minimum", "maximum"):
             limit = spec.get(bound)
