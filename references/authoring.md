@@ -73,33 +73,10 @@
 
 `audit.json` 中 errors 是未解决的问题，checks 是疑点。检查 PPTX 和对应实际渲染，修正错误后重新 build。检查表单见 W/review-form.json，保存副本为 W/review.json。保留 version 与两个哈希。逐页填写 source_check（核对位置及结果）、visual_check（所见排版）、delivery_check（讲述、约束与原件保留）、ok（布尔值）。checks_explained 记录逐项判断。真实未解决事项填入 unresolved 数组。不能用表单抹去渲染失败或证据错误。
 
-### 版本管理与交付
+### 动态输出字段与版本
 
-`scan → build → finish` 保留原有接口。每次 build 从原件重建，工作目录 W 的 `versions/vNNN` 保存版本。`latest.json` 记录最近一次成功构建的版本，O 中的 `history.json` 保留构建与复核的 UTC、哈希和变动页。`audit.json`、`structure.json` 与 `evidence.json` 分别是生成阶段的检查、对象清单和证据。生成阶段的 `ok`、`partial`、`failed` 和未填字段写在历史里。失败后查 W 的 `last-failure.json`，确认是否仍在查看旧稿。回退时取旧计划、原件和裁图重建，重新导出及复核。
-
-完成复核后运行 `python -B scripts/contract_map.py --input I --work W --out O`。在平台使用与 run.py 相同的默认目录。只有草稿或导出失败时也执行，缺真实 PDF 时跳过 finish。适配器回读 PPTX、输出清单和真实记录。它可复制原件到约定别名，保留输入、原稿、原生输出和 PDF 字节。映射前的结果与差异文件留在 W 的 `before-mapping`。适配器同步本轮快照和文件校验清单，便于下轮重建清理上一轮的别名。不要手动覆盖已登记文件。目录混用、同名文件冲突或输出被改动时，保留现场，在新的 W、O 重跑。
-
-#### 如何读工作单
-
-读 I 下的 `case.json`、`task.md`、`material.json` 和实际的 `artifacts/slide-workorder.json`。同时检查工作单指向的论文、模板、底稿及限制。任务文字、未识别字段、自由文本和复杂嵌套条件由 Agent 逐条核实，待查项写到 `unmet` 或复核的 `unresolved`。检查器按案例和工作单分别核对 mode、slide_count、duration_seconds、language、audience、starting_deck 和 target_template。语言还做可见文字的字符检查，受众和讲述质量需复看。
-
-- `fixed_order` 可写角色数组或从 1 开始的原页号数组。新建页用输出页号。编辑时按真实部件回读顺序，建页与迁移还核对唯一标题槽。不能据此判断任意语义页序。
-- `locked_slides` 限定整页，`preserve_objects` 限定对象。编辑范围可用 `allowed_slides`、`allowed_objects` 和 `allow_notes`。对象示例为 `{"slide":2,"id":3,"cell":[3,2]}`，指定备注用 `{"slide":2,"notes":true}`。页、行、列均从 1 开始，对象 ID 以原稿清单为准。跨模板时不同页面中相同 ID 不代表相同对象。逐项核实复杂样式和动画。
-- 在页面计划里用 `why` 说明变动。多页合一时保留主 `source`，再用 `merged_from` 列出其他原页。编辑模式仍须在 `drop` 列出不再单独放映的页。真正删除的页用顶层 `drop_reasons` 记录原因，如 `{"3":"与第二页重复，经任务授权移除"}`。适配器只记录映射，合并内容必须在计划中明确编写。
-
-#### 最终文件
-
-| 交付项 | 验收要点 |
-|---|---|
-| `result.json` | 保留输入标识及契约原字段。公开接口含 case_id、status、editable_source、export_artifact、content_map、compliance_checks、exceptions。 |
-| `presentation.pptx`、`preview.pdf`、`pages/*.png` | 优先在计划中指定 deck_name。旧版默认 deck.pptx 时复制出相同字节的 presentation.pptx。按契约选择明确的相对路径。缺真实导出时 export_artifact 为空值。 |
-| `plan.json`、`claim-source.json`、`evidence.json` | 逐页列出主张、角色、秒数、版式、备注、图号、原文短引、来源、定位及绑定。fact_links 将量值、单位和图号指向标题、对象、表格单元格或备注及出处。词面匹配无法证明推导、组别对应或图像解读正确。 |
-| `time-record.json`、`notes.md` | 保留计划总时长、各页分配和讲稿。只在确实计时后才把每页 actual_seconds 写入当前 review 的 pages。缺任何页实测值时实际总时长为 null。脚本耗时另见审计。 |
-| `changes.json` | 保留原稿差异和 since_previous。检查各页原页号、对象保留或修改、重建、合并、删除和原因。迁移页单列原对象与重建对象。 |
-| `compliance.json`、`review.json` | 对照本轮哈希、模板、页数与顺序、工作单、来源、讲稿、导出和实看记录。逐项打开 fail 和 review。只有完成 finish 才有复核文件。 |
-
-#### 契约差异与异常
-
-实际契约优先。支持字段列表、字段描述符、properties、required、required_files、对象、嵌套属性、对象数组、路径数组及常用状态枚举。额外字段可用计划或复核的 `fields` 提供有依据的值，禁止覆盖自动字段。按实际目录生成额外文件，所有引用使用相对 O 的路径，不能指向输入材料或工作区。声明路径本身不能证明文件存在。无法推断的必填值会留空并登记。检查器没有实现完整 JSON Schema，复杂条件应逐项与原文对照。
-
-公开状态 complete 要求可用的源稿、本轮真实 PDF、逐页预览、复核和可满足的契约。未决项、缺真导出、证据不足或检查失败时保留 partial，缺可用源稿时为 blocked。枚举按语义匹配，无法表示的状态要复查。退出码 0 仅表示写出记录。即使有标识别名，也保留平台要求的 case_id，方便原版 run.py 检查是否误用了其他案例的目录。
+- 输出根默认含 `deck.pptx`、`preview.pdf`、`pages/` 与 `result.json`。计划的 `deck_name` 可改 PPTX 文件名。证据、前后差异、讲稿、计划、对象清单、渲染记录、历史与已完成的复核分别见 evidence.json、changes.json、notes.md、plan.json、structure.json、audit.json、history.json、review.json。历史含 UTC、哈希与变动页。结构检查无法判定讲解质量、动画播放或内嵌科学对象的含义。
+- 契约常见的字段数组、字段字典、properties、required 等按顶层键解析。复杂契约在计划用 `contract_keys` 指定**原有全部键**，以 `fields` 提供额外值或嵌套结构。自动字段见首次 result.json，不能以 fields 虚报状态或覆盖它们。额外要求如独立讲稿、表格、修改说明应实际生成。
+- 如要求特定目录、不同字段类型、嵌套 result、禁止额外键、不同状态枚举或改名，最后一次 finish 后在 W 编写本案映射脚本，读取实际产物按契约重组 O 下的文件与 JSON，保留 case_id、原始事实及真实状态。核对路径、格式、缺项与空值。保留完整证据在允许的附件或 W 中。映射后如需重建，使用新的工作与输出目录，避免覆盖已改文件。
+- 每轮构建保存于 W/versions/vNNN，O 发布最近成功构建的快照（含 partial），以 result.json 标明版本。上一版对比在 changes.json 的 since_previous，按放映位置对齐，换序需结合原 source。回退时用旧版 plan.json 和对应输入、裁图重新构建、再渲染与复核。失败记录见 W/last-failure.json，失败不会自动淘汰前一成功快照。核对 latest.json，不能把旧稿当已完成修改。若连首次建稿都失败，保存带 case_id、契约键、具体原因和可核实信息的结果。
+- `ok` 表示结构检查、可用预览、逐页复核与已识别字段均完成；`partial` 需要打开 limitations/uncertainty 查原因；`failed` 表示未能完成运行。退出码 0 也可能为 partial。遇识别器对 PDF 字符顺序的误报，保留原检查结果，给出对应 PNG 位置、实际读数和判断。

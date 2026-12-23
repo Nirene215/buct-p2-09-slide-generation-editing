@@ -55,14 +55,16 @@ python -B "$S/scripts/run.py" finish "$W/review.json"
 
 独立运行、安装条件、示例输入与示意输出见 [最小示例](references/example.md)。示例只用于学习接口，正式运行只读取当前案例。
 
-## 5. 运行契约适配器并核对交付件
+### 结果字段对照
 
-首次清点时一并读实际的 `material.json`、`artifacts/slide-workorder.json` 及所指材料。把限制落实到手写计划，公开接口优先设 `"deck_name":"presentation.pptx"`。每次完成上述复核后运行下列命令。缺 PDF 时在最后一次成功的 build 后直接运行，保留待办。
+沿用原命令和复核表。build 与 finish 按原规则确定 `status`，保留 `case_id`、`sources`、`uncertainty`、`changes`、`slides`、`pptx`、`pdf` 及其他既有字段。仅当下列键尚不存在时，才在 `result.json` 末尾追加对应值。
 
-```sh
-python -B "$S/scripts/contract_map.py" --input /input --work "$W" --out "$O"
-```
+| 别名 | 取值 |
+|---|---|
+| `editable_source` | `pptx` 的实际相对路径 |
+| `export_artifact` | `pdf` 的实际相对路径，未导出为 null |
+| `content_map` | `slides` 的逐页主张、讲稿和证据定位 |
+| `compliance_checks` | `audit.json` 的 `checks` 待核事项，结合错误、渲染和复核记录判读 |
+| `exceptions` | `uncertainty` 的不确定性、缺项和问题 |
 
-按原始契约重新打开 `result.json`。公开七字段为 `case_id`、`status`、`editable_source`、`export_artifact`、`content_map`、`compliance_checks`、`exceptions`。逐个打开相对路径，确认 PPTX 可编辑、PDF 属于本轮、来源可定位、保留项没变。对照 `plan.json`、`claim-source.json`、`time-record.json`、`changes.json`、`compliance.json`，连同原始证据、备注、审计和历史一起保留。未试讲的实际时长填 null。
-
-检查器只记录差异，不重排或重画页面。逐条查阅 fail、review 及缺失字段，回到材料和计划修正后重建、复核、再映射。缺少真实导出或仍有未决项时保留 partial，无法交付原生稿时为 blocked，状态值服从本案枚举。不得手改状态跳过核对。
+已声明的字段即使为 null 也保留原值。若任务明确要求这些键，先按实际结构核对本版产物，使用原有计划或复核的 `fields` 填写已核实的值。需要指定文件名时，在计划中设置 `deck_name`。缺证据时保留限制，不手改状态。

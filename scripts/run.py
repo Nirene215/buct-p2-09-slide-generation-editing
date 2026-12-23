@@ -120,6 +120,12 @@ def output_fields(case,plan,report,version,review=None):
         result["limitations"].append(msg)
     if not result["limitations"]:
         result["status"]="ok"
+    # Append aliases after v1 has resolved the contract and status. Even null is an existing value.
+    result.setdefault("editable_source", result["pptx"])
+    result.setdefault("export_artifact", result["pdf"])
+    result.setdefault("content_map", result["slides"])
+    result.setdefault("compliance_checks", report["checks"])
+    result.setdefault("exceptions", result["uncertainty"])
     return result
 
 

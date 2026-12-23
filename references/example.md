@@ -34,34 +34,25 @@ python -B scripts/run.py --input ../demo/input --work ../demo/work --out ../demo
 
 查看 `../demo/output`。若本机只有 PowerPoint，保留第一次构建的源稿，在真实 PowerPoint 中将该稿导出至 `../demo/work/office.pdf`，再在最后一条命令末尾追加 `--pdf ../demo/work/office.pdf` 运行。此为本地可选退路。平台默认路径直接自动导出，不要求人工作图或提供示例 PDF。
 
-逐页对照原稿、PDF 和 PNG，检查第一张的文字与备注完全保留，第二张标题、表格第 3 行第 2 列、备注均为 6.01，样本 A 保留 4.20，单位为 mg/L。复开验证表格仍可逐格编辑。检查 evidence.json 每个绑定、changes.json 两页差异、audit.json 渲染状态。复制 `../demo/work/review-form.json` 为同目录 `review.json`，按 [逐页复核说明](authoring.md) 填入实际发现。有本版真实 PDF 且已完成逐页复核时才执行 finish。无 PDF 时跳过下面这条命令，直接做契约映射。
+逐页对照原稿、PDF 和 PNG，检查第一张的文字与备注完全保留，第二张标题、表格第 3 行第 2 列、备注均为 6.01，样本 A 保留 4.20，单位为 mg/L。复开验证表格仍可逐格编辑。检查 evidence.json 每个绑定、changes.json 两页差异、audit.json 渲染状态。复制 `../demo/work/review-form.json` 为同目录 `review.json`，按 [逐页复核说明](authoring.md) 填入实际发现。必须存在本版真实 PDF，才能执行最后一步。
 
 ```sh
 python -B scripts/run.py --input ../demo/input --work ../demo/work --out ../demo/output finish ../demo/work/review.json
 ```
 
-## 核对最终记录
+## 示意输出，仅展示部分字段
 
-```sh
-python -B scripts/contract_map.py --input ../demo/input --work ../demo/work --out ../demo/output
-```
-
-原始练习使用旧的八个字段。此处是**有真实 PDF 且已复核**时的结果节选，省略 slides、sources 和 changes，完整结构以输出文件为准。
+下例假设已导出但尚未逐页复核。实际结果还含 slides、sources、changes、artifacts、版本、限制等字段。实际文件名、页数、状态和路径以本次结果为准。
 
 ```json
 {
-  "case_id": "synthetic-nitrate-edit",
-  "status": "complete",
-  "pptx": "presentation.pptx",
-  "pdf": "preview.pdf",
-  "uncertainty": []
+  "case_id":"synthetic-nitrate-edit",
+  "status":"partial",
+  "pptx":"deck.pptx",
+  "pdf":"preview.pdf",
+  "previews":["pages/p-1.png","pages/p-2.png"],
+  "uncertainty":["page-by-page source, layout and presentation checks pending"]
 }
 ```
 
-如需试验公开七字段，在新的练习目录中运行生成器，首次 scan 前把合成 `case.json` 的 `output_contract` 换为下列数组，然后照常执行前述步骤。正式运行时保留实际输入。
-
-```json
-["case_id","status","editable_source","export_artifact","content_map","compliance_checks","exceptions"]
-```
-
-没有 Office 渲染器时，或 build 使用 `--draft` 时，结果为 partial，export_artifact 为 null。打开 exceptions 查看原因。逐项比对 content_map 与 claim-source.json、compliance_checks 与 compliance.json。讲稿计划为 25 秒和 35 秒。没有试讲时，time-record.json 的 actual_seconds 应为空值。将合成练习的计划副本中表格替换值故意改错，保留原引文和绑定，再跑草稿与适配器，可在审计中定位到错误的单元格。
+没有 Office 渲染器时 pdf 为 null，预览列表为空，失败原因保留在渲染报告及结果中。未解决问题不能填成已验收。可用同一合成练习做反向检查，例如将计划副本中表格替换值改错但保留原引文与绑定，查看 audit.json 是否准确定位该格。

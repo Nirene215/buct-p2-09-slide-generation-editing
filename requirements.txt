@@ -1,8 +1,6 @@
-# 学术 PPT 生成与编辑 v3
-# 入口、索引、原生编辑、审计和契约映射仅使用 Python 3.9+ 标准库。
-# 系统工具为 LibreOffice Impress 和 Poppler。可选用其他 Office 软件先导出同版 PDF。
-# 下列前三种 PDF 工具为备用读取或栅格化依赖，Pillow 支持图像处理。
-# 安装及使用范围见 references/example.md 和 references/sources.md。
+# 学术 PPT 生成与编辑 · Python 依赖
+# 说明：入口/索引/编辑/结构审计只用 Python 3.9+ 标准库；真实渲染需 LibreOffice Impress 与 Poppler（系统工具）。
+# 以下为备用 PDF 读取/栅格化与示例生成器依赖，详见 references/example.md、references/sources.md。
 PyMuPDF>=1.23
 pypdf>=3
 pypdfium2>=4.20
